@@ -4,7 +4,7 @@ An AI assistant on your own DeepSeek Harness: on your Mac, or on a server of you
 
 On your Mac it shows a code. Open Boop on your phone, tap Scan the code, and you're connected. No account.
 
-The phone app: **Android**, [download boop.apk](https://github.com/jt-wang/boop/releases/latest/download/boop.apk); **iPhone**, version 0.1.4 (4) has been uploaded to TestFlight. The public invite link will be announced on [X](https://x.com/thejingtao). You can also [build it with Xcode](docs/ios.md).
+The phone app: **Android**, [download boop.apk](https://github.com/jt-wang/boop/releases/latest/download/boop.apk); **iPhone**, [join the TestFlight beta](https://testflight.apple.com/join/XKJTP1xe). You can also [build it with Xcode](docs/ios.md).
 
 Run it on your computer:
 
@@ -25,7 +25,7 @@ Fully open source (MIT). Change anything you like. By Jingtao Wang, [@thejingtao
 ### The phone app
 
 - **Android**: download [boop.apk](https://github.com/jt-wang/boop/releases/latest/download/boop.apk) on the phone and open it to install.
-- **iPhone**: version 0.1.4 (4) has been uploaded to TestFlight; the public invite link will be announced on [X](https://x.com/thejingtao). Building from `ios/` with Xcode remains an option ([docs/ios.md](docs/ios.md)).
+- **iPhone**: open [the TestFlight invite](https://testflight.apple.com/join/XKJTP1xe) on the phone and install it (TestFlight comes from the App Store). Building from `ios/` with Xcode remains an option ([docs/ios.md](docs/ios.md)).
 
 ### On your Mac
 
