@@ -3,8 +3,7 @@ name: Nightly
 # The slow tests (REGRESSION.md, "nightly"): the iOS screenshot baseline (ScreenshotsTests on an iPhone 17 Pro and an
 # iPhone SE, scripts/ios-shots.sh) and the Android device tests on an API 35 emulator (scripts/android-test.sh:
 # JVM unit tests and every instrumented test, among them ChatKeyboardTest, ListFlashTest, NetworkRecoveryTest and ScreenshotsTest, the chat in light and
-# dark, keyboard down and up, font 100% and 130%, on the emulator's screen and at 360 dp; ListFlashTest is isolated: it runs and warns
-# when it fails, without failing the job, .dev/RELEASING.md "Isolated tests"), then every screenshot read by OCR (scripts/shots-check.sh) before it
+# dark, keyboard down and up, font 100% and 130%, on the emulator's screen and at 360 dp; any of them failing fails the job), then every screenshot read by OCR (scripts/shots-check.sh) before it
 # is uploaded. Every night on main, on every push to the public branch ci (where a release candidate goes before main),
 # and by hand. The push to ci is what runs it on a candidate before this workflow is on main: GitHub dispatches a
 # workflow by hand only once it is on the default branch. .dev/RELEASING.md: a release needs this run green on the
@@ -45,7 +44,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: jt-wang/tailpocket
-          ref: e197f3edca01ba4d1c70a6a752a5cad9a383cb0c
+          ref: 6be3af0f669930b9d2f7d3e13bbf1a34e1a1ebfb
           path: tailpocket
           persist-credentials: false
       # v7 reads go.mod's toolchain line (v5 took the go line: go1.27.1 for toolchain go1.27.4)
@@ -150,11 +149,11 @@ jobs:
           retention-days: 14
 
   ios:
-    name: iOS screenshots, default iPhone and iPhone SE
+    name: iOS screenshots (default iPhone and iPhone SE) and main flow
     if: github.repository == 'jt-wang/boop'
     # GitHub's standard macos-15 label is arm64, as testflight.yml; no Apple credentials: the app is built for the simulator
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: boop
@@ -168,7 +167,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: jt-wang/tailpocket
-          ref: e197f3edca01ba4d1c70a6a752a5cad9a383cb0c
+          ref: 6be3af0f669930b9d2f7d3e13bbf1a34e1a1ebfb
           path: tailpocket
           persist-credentials: false
       # v7 reads go.mod's toolchain line (v5 took the go line: go1.27.1 for toolchain go1.27.4)
@@ -195,6 +194,7 @@ jobs:
         run: |
           default=$(xcrun simctl create boop-default "iPhone 17 Pro")
           se=$(xcrun simctl create boop-se "iPhone SE (3rd generation)")
+          echo "IOS_DEFAULT=$default" >> "$GITHUB_ENV"
           scripts/ios-shots.sh "$default" "$se" "$RUNNER_TEMP/ios-shots"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -237,4 +237,16 @@ jobs:
             ${{ runner.temp }}/ios-shots/ios-chat-small-light-two-cards.png
             ${{ runner.temp }}/ios-shots/ios-chat-small-dark-two-cards.png
           if-no-files-found: error
+          retention-days: 14
+      # The main flow on the same iPhone, last: whether or not the screenshots passed, and after their check and upload,
+      # so a failing main flow cannot skip those (REGRESSION.md)
+      - name: TryItTests (Try it, a bad code in words, local diagnostics) on the iPhone 17 Pro
+        if: ${{ !cancelled() && env.IOS_DEFAULT != '' }}
+        run: scripts/ios-main-flow.sh "$IOS_DEFAULT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ios-nightly-main-flow
+          path: boop/ios/build/main-flow.log
+          if-no-files-found: ignore
           retention-days: 14

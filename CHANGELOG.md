@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.13
+
+- Chat: with an approval or question pinned above the message field, the conversation fades out above it instead of being cut off at its edge, with the keyboard up or down, on Android and iPhone.
+- Pairing (TailPocket 0.4.1): on Android, with the camera not allowed, the scanner offers to allow it or to open the app's settings, in light and dark (its text and status bar follow the system theme); turning the phone no longer closes the scanner; the paste field and Pair stay above the keyboard. On iPhone, Scan the code asks for the camera the first time; with it turned off, the connect screen and Pair again say camera access is off, name where to turn it on, and offer Open Settings, and coming back to the app checks again. Before, they said the phone had no camera. A phone without a usable camera still says that.
+- Tests: the Android device tests start from a Wi-Fi with one address, and the notifications test no longer fails when a tap on the permission dialog comes too early on a busy emulator.
+- Version 0.1.13: phone build 13, Mac build 11.
+
 ## v0.1.12
 
 - Chat: when several approvals or questions are waiting, the box above the message field shows one at a time, with a pager in its title row. With the keyboard up the box is kept small enough that the conversation keeps a third of the screen, and its buttons stay in reach. The last message no longer slips under the top of the screen; with the keyboard up and little room it can show only in part, and closing the keyboard shows it whole.

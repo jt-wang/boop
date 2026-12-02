@@ -84,6 +84,7 @@ public class ScreenshotsTest {
                         bad.addAll(probe(state, keyboard, night, Float.parseFloat(font)));
                         bad.addAll(noTextPastTheSides(state));
                         bad.addAll(nothingShowsThroughUnderTheCard(state));
+                        bad.addAll(theThreadFadesIntoTheCard(state));
                         toTheEnd();
                         // at the default text size it fits, on either screen: there it is never the exception
                         bad.addAll(theLastMessageAtTheEnd(state, keyboard, font.equals("1.0")));
@@ -321,6 +322,33 @@ public class ScreenshotsTest {
         shot.recycle();
         if (rows == 0) bad.add(state + ": no chrome outside the card and the field to look at");
         if (off > 0) bad.add(state + ": " + off + " pixels in the " + rows + " rows of the chrome around the card and the field are not the background: the thread shows through");
+        return bad;
+    }
+
+    /**
+     * With a card pinned and the thread scrolled under it, the thread fades into the solid chrome instead of being cut at
+     * its edge: the 3 dp just above the chrome are plain background, row by row, so a message line that runs
+     * under the card has already faded out there. Before, on Android, a band of 80 % background let it show through faintly
+     * up to the chrome's edge and cut it there.
+     */
+    private List<String> theThreadFadesIntoTheCard(String state) {
+        List<String> bad = new ArrayList<>();
+        float dp = ApplicationProvider.getApplicationContext().getResources().getDisplayMetrics().density;
+        Rect chrome = laidOut("bottom-chrome");
+        if (chrome == null) { bad.add(state + ": bottom-chrome is not on screen"); return bad; }
+        Bitmap shot = automation.takeScreenshot();
+        int x0 = Math.round(16 * dp), x1 = shot.getWidth() - x0, off = 0, rows = 0;
+        int ref = shot.getPixel(shot.getWidth() / 2, Math.min(chrome.top + 1, shot.getHeight() - 1));
+        for (int y = Math.max(chrome.top - Math.round(3 * dp), 0); y < Math.min(chrome.top, shot.getHeight()); y++) {
+            rows++;
+            for (int x = x0; x < x1; x++) {
+                int c = shot.getPixel(x, y);
+                if (Math.max(Math.abs(Color.red(c) - Color.red(ref)), Math.max(Math.abs(Color.green(c) - Color.green(ref)), Math.abs(Color.blue(c) - Color.blue(ref)))) > 24) off++;
+            }
+        }
+        shot.recycle();
+        if (rows == 0) bad.add(state + ": no rows above the bottom chrome to look at");
+        if (off > 0) bad.add(state + ": " + off + " pixels in the " + rows + " rows just above the card's chrome are not its background: the thread is cut at the chrome's edge, not faded into it");
         return bad;
     }
 

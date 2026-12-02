@@ -94,6 +94,10 @@ export async function restorePocket(): Promise<boolean> {
 
 /** The camera, until a QR with an invite is seen. */
 export const scanInvite = () => tailPocket.scan()
+/** iOS only (CameraGate.swift): the camera's permission, and the system's settings page for this app. The scanner throws
+ *  "camera-denied" when it is off, so the app can say so and offer Settings instead of saying there is no camera. */
+export const cameraStatus = () => host.call<string>('camera.status').catch(() => 'unknown')
+export const openCameraSettings = () => { host.call('camera.openSettings').catch(() => {}) }
 
 /** The opening of the tunnel; closes the one before it. */
 export async function openTunnel(): Promise<string> {

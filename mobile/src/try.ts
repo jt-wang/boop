@@ -18,6 +18,8 @@ export class SampleBot extends Bot {
   private timers: ReturnType<typeof setTimeout>[] = []
   private n = 0
   private sideChats = 0
+  /** The rows each thread got after the sample's own: a follow (the menu's chat, a refresh) answers with them too. */
+  private readonly added: Record<string, Item[]> = {}
   private readonly lists: Record<string, Item[]>
   name: string
 
@@ -45,17 +47,22 @@ export class SampleBot extends Bot {
       { kind: 'you', id: 'sample-y2', text: this.w.sampleYou2, at: this.at - 1 },
       { kind: 'them', id: 'sample-t2', text: this.w.sampleThem2, at: this.at },
     ]
-    return { type: 'snapshot', sessionId: id, rows, running: false, statusText: '', title: '' }
+    return { type: 'snapshot', sessionId: id, rows: [...rows, ...(this.added[id] ?? [])], running: false, statusText: '', title: '' }
   }
 
   /** The one card the sample opens with. */
   asks() { return [{ kind: 'approval' as const, eventId: 'sample-ask', sessionId: SAMPLE_THREAD, request: { toolName: 'bash', reason: this.w.sampleAsk, displayReason: { [this.language]: this.w.sampleAsk } }, at: this.at }] }
 
+  private rows(sessionId: string, row: Item) {
+    ;(this.added[sessionId] ??= []).push(row)
+    this.emit({ type: 'rows', sessionId, rows: [row] })
+  }
+
   private later(ms: number, fn: () => void) { this.timers.push(setTimeout(fn, ms)) }
   private reply(sessionId: string, text: string) {
     const id = `sample-${++this.n}`
     this.later(900, () => {
-      this.emit({ type: 'rows', sessionId, rows: [{ kind: 'them', id, text, at: Date.now() }] })
+      this.rows(sessionId, { kind: 'them', id, text, at: Date.now() })
       this.emit({ type: 'status', sessionId, running: false })
     })
   }
@@ -96,7 +103,7 @@ export class SampleBot extends Bot {
   }
 
   override async prompt(sessionId: string, text: string) {
-    this.emit({ type: 'rows', sessionId, rows: [{ kind: 'you', id: `sample-${++this.n}`, text, at: Date.now() }] })
+    this.rows(sessionId, { kind: 'you', id: `sample-${++this.n}`, text, at: Date.now() })
     this.reply(sessionId, this.w.sampleReply)
     return { ok: true }
   }

@@ -5,7 +5,7 @@
 import { routeOf } from './route.ts'
 import { APP_VERSION } from './version.ts'
 import { LANGS, LANG_NAMES, formatDateTime, formatNumber } from './locale.ts'
-import { cleanup, Clipboard, effect, Keyboard, keyboardFrame, resource, signal, Scroll, Storage, Text, View, type InputRef } from 'nsh'
+import { cleanup, Clipboard, effect, Keyboard, keyboardFrame, lifecycle, resource, signal, Scroll, Storage, Text, View, type InputRef } from 'nsh'
 import { AlertDialog, Input } from 'nsh/base'
 import { api, changeRouteMode, connection, joined, connect, deviceName, disconnect, follow, hostedBy, isSample, lang, me, offlineReason, repairComputer, sessionId, setAssistantName, setLang, showToast, startSample, str, t, UNREACHABLE_WORDS, type ThreadSummary } from './state.ts'
 import { activityText } from './plain.ts'
@@ -17,7 +17,7 @@ import { Progress } from 'nsh/base'
 import mark from '../assets/mark.png'
 import { AboutGroup, openLegal } from './compliance.tsx' // [compliance]
 import { pairLink } from './native.ts'
-import { canScan, isInvite, pairEmoji, pairInvite, pocketPath, refreshPath, ROUTE_MODES, routeMode, scanInvite, viaPocket, type RouteMode } from './pocket.ts'
+import { cameraStatus, canScan, isInvite, openCameraSettings, pairEmoji, pairInvite, pocketPath, refreshPath, ROUTE_MODES, routeMode, scanInvite, viaPocket, type RouteMode } from './pocket.ts'
 import { ago } from './library.tsx'
 import { Avatar, Btn, Card, Cell, Empty, Group, Hint, Page, pageClass, Toggle, TopProbe } from './ui.tsx'
 import { diagnosticStatus, diagnosticTitle } from './diagnostics-page.tsx'
@@ -26,7 +26,8 @@ const fmt = (iso: string | null) => (iso && formatDateTime(iso, lang())) || '—
 // every kind the bot logs, in words; one it adds later shows no word rather than its id
 const kindWord = (k: string) => ({ memory: str('kindMemory'), schedule: str('kindSchedule'), approval: str('kindApproval'), notify: str('kindNotify'), goal: str('kindGoal'), show: str('kindShow'), ui: str('kindUi'), ideas: str('kindIdeas'), connector: str('kindConnector'), name: str('kindName') } as Record<string, string>)[k] ?? ''
 
-const fieldClass = 'min-h-[44px] px-4 text-foreground text-[17px] bg-transparent'
+// The dark placeholder: Android's default there is near-black on the dark card (1.1:1); muted-foreground is 5.2:1.
+const fieldClass = 'min-h-[44px] px-4 text-foreground text-[17px] bg-transparent dark:placeholder:text-muted-foreground'
 const setupContent = 'px-4 gap-4 pt-[calc(env(safe-area-inset-top)+44px)] pb-[calc(env(safe-area-inset-bottom)+32px)]'
 
 /** What a failed TailPocket pairing says, by its code. */
@@ -39,6 +40,19 @@ const PairEmoji = () => <If when={pairEmoji()}>{(e) => (
   </Card>
 )}</If>
 
+/** The camera is off for this app (iOS: denied or restricted, CameraGate.swift): why (`text`: the connect screen also
+ *  points to pasting the code; Pair again has no paste), and Settings. Coming back to the
+ *  app checks again, and `onAllowed` once it is on. */
+function CameraOff(props: { testID: string; text: string; onAllowed: () => void }) {
+  effect(() => { if (lifecycle() === 'active') cameraStatus().then((s) => { if (s === 'authorized') props.onAllowed() }).catch(() => {}) })
+  return (
+    <View class="gap-2">
+      <View class="px-4"><Text testID={props.testID} class="text-foreground text-[15px] leading-[20px]">{props.text}</Text></View>
+      <Btn kind="soft" testID="open-settings" label={str('openSettings')} onPress={openCameraSettings} />
+    </View>
+  )
+}
+
 export function ConnectScreen(props: { initial?: { origin?: string; code?: string }; onDiagnostics?: () => void }) {
   // Two ways in: scan the computer's QR code, or paste the code its window copies. A server's
   // address and six-digit code sit behind one small link; in the browser (no camera) they are all there is.
@@ -50,6 +64,7 @@ export function ConnectScreen(props: { initial?: { origin?: string; code?: strin
   const code = signal(props.initial?.code ?? '')
   const busy = signal(false)
   const error = signal('')
+  const cameraOff = signal(false)
   let codeInput: InputRef | undefined
   // a pairing link opened while this screen shows (the shell's `pair` event) fills it in
   effect(() => {
@@ -59,13 +74,14 @@ export function ConnectScreen(props: { initial?: { origin?: string; code?: strin
   })
   /** The computer's QR, from the camera or pasted: pair, then in (src/pocket.ts). */
   const attempt = async (pasted: string | null) => {
-    busy.set(true); error.set('')
+    busy.set(true); error.set(''); cameraOff.set(false)
     try {
       const s = await pairInvite(pasted ?? await scanInvite(), deviceName())
       await connect(s, { hostedBy: null })
     } catch (e) {
       const code = (e as { code?: string }).code
-      if (code !== 'cancelled') error.set(pairError(code))
+      if (code === 'camera-denied') cameraOff.set(true)
+      else if (code !== 'cancelled') error.set(pairError(code))
     } finally { busy.set(false) }
   }
   const go = async () => {
@@ -93,6 +109,7 @@ export function ConnectScreen(props: { initial?: { origin?: string; code?: strin
       <If when={canScan()}>
         <Btn kind="primary" testID="scan" label={busy() && mode() === 'scan' ? str('connecting') : str('scanCode')} disabled={busy()} onPress={() => { mode.set('scan'); attempt(null).catch(() => {}) }} />
         <If when={mode() === 'scan'}>
+          <If when={cameraOff()}><CameraOff testID="camera-off" text={str('pocketCameraOff')} onAllowed={() => cameraOff.set(false)} /></If>
           <Emoji />
           <ErrorLine />
           {link('paste-code', str('pasteCode'), () => { mode.set('paste'); error.set('') })}
@@ -465,10 +482,11 @@ function ComputerSection(props: { origin: string; hosted: boolean; onRoutes?: ()
 export function RepairPage(props: { onDone: () => void }) {
   const busy = signal(false)
   const error = signal('')
+  const cameraOff = signal(false)
   const scan = async () => {
-    busy.set(true); error.set('')
+    busy.set(true); error.set(''); cameraOff.set(false)
     try { await repairComputer(await scanInvite()); showToast(str('repaired')); props.onDone() }
-    catch (e) { const code = (e as { code?: string }).code; if (code !== 'cancelled') error.set(pairError(code)) }
+    catch (e) { const code = (e as { code?: string }).code; if (code === 'camera-denied') cameraOff.set(true); else if (code !== 'cancelled') error.set(pairError(code)) }
     finally { busy.set(false) }
   }
   return (
@@ -480,6 +498,7 @@ export function RepairPage(props: { onDone: () => void }) {
       </View>
       <View class="px-4 gap-3">
         <Btn kind="primary" testID="repair-scan" label={busy() ? str('connecting') : str('repairScan')} disabled={busy()} onPress={() => { scan().catch(() => {}) }} />
+        <If when={cameraOff()}><CameraOff testID="repair-camera-off" text={str('pocketCameraOffRepair')} onAllowed={() => cameraOff.set(false)} /></If>
         <PairEmoji />
         <If when={error()}><View class="px-4"><Text testID="repair-error" class="text-destructive text-[13px] leading-[18px]">{error()}</Text></View></If>
       </View>

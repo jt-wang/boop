@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: jt-wang/tailpocket
-          ref: e197f3edca01ba4d1c70a6a752a5cad9a383cb0c
+          ref: 6be3af0f669930b9d2f7d3e13bbf1a34e1a1ebfb
           path: tailpocket
           persist-credentials: false
       # v7 reads go.mod's toolchain line (v5 took the go line: go1.27.1 for toolchain go1.27.4)

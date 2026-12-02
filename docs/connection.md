@@ -14,7 +14,7 @@ Local means the Mac app or `npm start` on your own computer. Your own server and
 6. Each launch opens the tunnel again and gets a new port and forward token. When a tunnel stops answering, the app opens it again (`mobile/src/state.ts`, `mobile/src/liveness.ts`).
 7. Removing a device or unpairing also removes that phone's key from the helper, so its tunnel stops too.
 
-### Routes (TailPocket v0.3.2 and later; Boop ships v0.3.6)
+### Routes (TailPocket v0.3.2 and later; Boop ships v0.4.1)
 
 There are three routes. Each is end-to-end encrypted between the phone and the computer:
 

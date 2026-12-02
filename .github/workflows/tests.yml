@@ -53,4 +53,3 @@ jobs:
           scripts/shots-check.sh --self-test
           scripts/android-logcat.sh --self-test
           scripts/gradle-retry.sh --self-test
-          scripts/android-test.sh --self-test

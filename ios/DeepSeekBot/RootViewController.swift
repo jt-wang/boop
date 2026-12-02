@@ -30,7 +30,9 @@ final class RootViewController: UIViewController {
         ])
 
         PushBridge.shared.attach(app)
-        TailPocketNsh.attach(app) // how this phone reaches a computer running Boop (docs/connection.md)
+        // how this phone reaches a computer running Boop (docs/connection.md); the scanner checks the camera permission first
+        TailPocketNsh.attach(app, scanner: CameraGate.scanner(app))
+        CameraGate.attach(app)
         UiBridge.shared.attach(app, presenter: self) // generated interfaces open in a sheet over this view
         attachDiagnostics()
         // `DeepSeekBotHostURL` in Info.plist: the host that gives this build's accounts a computer

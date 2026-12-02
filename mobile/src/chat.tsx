@@ -24,7 +24,7 @@ import { openStop, StopControl } from './stop.tsx'
 import { AskCard } from './asks.tsx'
 import { CardView, ModulePlayer, ModuleView } from './cards.tsx'
 import { replyMenu } from './compliance.tsx' // [compliance]
-import { Appear, Avatar, Btn, Card, EASE_OUT, EdgeFade, Glass, Icon, lift, Pulse, TopProbe } from './ui.tsx'
+import { Appear, Avatar, Btn, Card, EASE_OUT, EdgeFade, FadeInto, Glass, Icon, lift, Pulse, TopProbe } from './ui.tsx'
 import { BrandMark, Glyph, muted } from './kit.tsx'
 import { cm } from './i18n-cm.ts'
 import { memoryChanges } from './plain.ts'
@@ -39,6 +39,9 @@ const MAX_LINES = 5
 // The top fade reaches this far past the chrome. NSH's Android views draw no maskImage, so there it is a solid band
 // (EdgeFade's 80% background) to its edge, and the thread starts below it: the date line was half under it (0.1.10).
 const TOP_FADE = 24
+// While a card is pinned and the thread is scrolled up from its very end, it fades into the solid chrome over this many
+// points (FadeInto). At the end nothing is under the card, so there is no fade there and the last message shows whole.
+const CARD_FADE = 16
 /** A time label appears above a row this long after the previous one (Messages' rule). */
 const TIME_GAP = 15 * 60_000
 /** Activity blocks whose step list is open, by activity id (kept outside the screen so it survives navigation). */
@@ -104,6 +107,8 @@ export function ChatScreen(props: { onMenu: () => void; onIdentity: () => void; 
   const composerHeight = signal(LINE)
   const refreshing = signal(false)
   const atBottom = signal(true)
+  // the thread is above its very end, so some of it is under the bottom chrome (atBottom allows the chrome's height)
+  const pastEnd = signal(false)
   const unseen = signal(0)
   const insets = safeAreaInsets()
   // The chrome floats over the thread: the list fills the
@@ -246,6 +251,7 @@ export function ChatScreen(props: { onMenu: () => void; onIdentity: () => void; 
           // (Android, a sandbox just woken, 3 of 3 starts, 2026-11-02).
           // Within a second of the content changing (and the scrolls to the end it starts, animated ones report the
           // way there), a position off the end is not the person's unless they dragged.
+          pastEnd.set(e.offset.y + e.size.height < e.contentSize.height - 2)
           if (e.contentSize.height !== contentH) { contentH = e.contentSize.height; grewAt = Date.now() }
           if (!near && atBottom() && !touched && Date.now() - grewAt < 1000) { setTimeout(() => { if (atBottom() && !touched) list?.scrollToEnd({ animated: false }) }, 50); return }
           if (near) touched = false
@@ -298,7 +304,11 @@ export function ChatScreen(props: { onMenu: () => void; onIdentity: () => void; 
           </View>
         </View>
       </If>
-      <EdgeFade edge="bottom" height={bottomH() + 16} />
+      {/* With a card pinned the chrome is solid (below), and the thread scrolled up under it fades into it over the 16
+          points above it: a line under the card fades out instead of being cut at the chrome's edge. Absolute
+          views ignore the keyboard padding, so it sits above the keyboard as the empty thread's view does. */}
+      <If when={pending().length === 0}><EdgeFade edge="bottom" height={bottomH() + 16} /></If>
+      <If when={pending().length > 0 && pastEnd()}><FadeInto bottom={bottomH() + keyboardFrame().height} height={CARD_FADE} /></If>
       <ModulePlayer />
       {/* In flow, over the list's bottom edge (the list carries a negative margin of this height): taps land here, the content still scrolls under. */}
       {/* With a card pinned the chrome is solid: the fade under it is see-through, and the thread scrolled under a card

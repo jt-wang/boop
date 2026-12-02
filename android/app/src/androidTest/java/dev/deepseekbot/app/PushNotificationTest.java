@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -69,10 +70,18 @@ public class PushNotificationTest {
         CountDownLatch done = new CountDownLatch(1);
         AtomicBoolean granted = new AtomicBoolean(false);
         scenario.onActivity(a -> a.push().askPermission(ok -> { granted.set(ok); done.countDown(); }));
-        UiObject2 allow = device.wait(Until.findObject(By.res("com.android.permissioncontroller:id/permission_allow_button")), 10_000);
+        BySelector allowButton = By.res("com.android.permissioncontroller:id/permission_allow_button");
+        UiObject2 allow = device.wait(Until.findObject(allowButton), 10_000);
         assertNotNull("the system asks for notifications", allow);
-        allow.click();
-        assertTrue(done.await(10, TimeUnit.SECONDS));
+        // On a busy emulator a tap that comes while the dialog is still settling does not count, and the dialog stays
+        // (Nightly 2026-11-27..30: tapped 1.5 s after it showed, no answer in 10 s). Tap again while it is still there.
+        int taps = 0;
+        for (long end = System.currentTimeMillis() + 20_000; done.getCount() > 0 && System.currentTimeMillis() < end; ) {
+            UiObject2 b = device.findObject(allowButton);
+            if (b != null) { try { b.click(); taps++; } catch (androidx.test.uiautomator.StaleObjectException gone) { } }
+            done.await(2, TimeUnit.SECONDS);
+        }
+        assertTrue("the app heard the answer to the notifications dialog (Allow tapped " + taps + " times)", done.getCount() == 0);
         assertTrue("granted", granted.get());
     }
 

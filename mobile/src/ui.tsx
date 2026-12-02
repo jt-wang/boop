@@ -75,6 +75,25 @@ export function EdgeFade(props: { edge: 'top' | 'bottom'; height: number; fade?:
   )
 }
 
+/**
+ * Where content meets solid chrome below it (a card pinned above the composer): the background rises from clear to full
+ * over `height` points ending `bottom` points from the bottom, so a line scrolled under the chrome fades out instead of
+ * being cut through. NSH's Android views draw no maskImage: there the rise is one-point bands, opaque for longer near
+ * the chrome (1 - t²), so neither steps nor the tops of a half-covered line show.
+ */
+export function FadeInto(props: { bottom: number; height: number }) {
+  const BANDS = Math.max(1, Math.round(props.height))
+  return platform.os === 'android'
+    ? (
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: props.bottom, height: props.height, pointerEvents: 'none' }}>
+        {Array.from({ length: BANDS }, (_, i) => (
+          <View class="bg-background" style={{ position: 'absolute', left: 0, right: 0, bottom: (i * props.height) / BANDS, height: props.height / BANDS, opacity: 1 - (i / BANDS) ** 2 }} />
+        ))}
+      </View>
+    )
+    : <View class="bg-background" style={{ position: 'absolute', left: 0, right: 0, bottom: props.bottom, height: props.height, maskImage: 'linear-gradient(to top, black 0%, transparent 100%)', pointerEvents: 'none' }} />
+}
+
 /** A surface on the grouped background: white with a soft shadow in light mode, a lighter grey in dark mode, 20pt corners, no line. */
 export function Card(props: { children?: JSX.Element; class?: string; style?: StyleProp<ViewStyle>; testID?: string; onPress?: () => void; onLongPress?: () => void; accessibilityLabel?: string }) {
   return (

@@ -1,5 +1,6 @@
 // The real shell with no host set, as a TestFlight build has it, in English and unpaired (uninstall the app first).
-// Try it: Start, "Try a demo, no computer needed", an approval card, a message, Settings, leave. No computer or network.
+// Try it: Start, "Try a demo, no computer needed", an approval card, a message, the menu, Discover, the background and
+// back, Settings, leave. No computer or network.
 // A bad invite: TailPocket's native bridge refuses it, and the person reads the sentence for that code. The headless
 // tests stand in for the bridge, so only a run here shows that the native rejection still reaches the app as that code.
 import XCTest
@@ -43,6 +44,28 @@ final class TryItTests: XCTestCase {
         XCTAssertTrue(says("Book me a table").waitForExistence(timeout: 10), "the typed message in the thread")
         XCTAssertTrue(says("demo reply").waitForExistence(timeout: 10), "the sample reply")
         shot("reply")
+
+        // the menu and back to the chat
+        named("Menu").tap()
+        // the row itself: the page's own label begins with the row's text too, and a tap at its centre misses the row
+        XCTAssertTrue(says("Other chats").waitForExistence(timeout: 10), "the menu")
+        let rows = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Main chat'")).allElementsBoundByIndex
+        let row = rows.filter { $0.frame.height > 0 }.min { $0.frame.height < $1.frame.height }
+        XCTAssertNotNil(row, "the menu's Main chat row")
+        row?.tap()
+        XCTAssertTrue(id("composer").waitForExistence(timeout: 10), "the chat after the menu")
+        XCTAssertTrue(says("Book me a table").exists, "the sent message after the menu")
+        // Discover and back to the chat
+        let tab = { (s: String) in self.app.tabBars.buttons[s].exists ? self.app.tabBars.buttons[s] : self.named(s) }
+        tab("Discover").tap()
+        XCTAssertTrue(says("Run 10 km").waitForExistence(timeout: 10), "Discover")
+        tab("Chat").tap()
+        XCTAssertTrue(id("composer").waitForExistence(timeout: 10), "the chat after Discover")
+        // the app to the background and back to the same running app, not a fresh launch: the thread still there
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        app.activate()
+        XCTAssertTrue(says("Book me a table").waitForExistence(timeout: 10), "the sent message after the background")
 
         named("Settings").tap()
         XCTAssertTrue(id("demo-leave").waitForExistence(timeout: 10), "Settings on the sample")

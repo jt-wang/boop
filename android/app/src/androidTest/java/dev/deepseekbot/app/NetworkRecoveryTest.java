@@ -166,7 +166,7 @@ public class NetworkRecoveryTest {
      *  Wi-Fi address? A yes says the app is stuck; a no says the device's network is. */
     private static String reachable(String address) {
         String now;
-        try { now = address.equals(wifiAddress()) ? "the Wi-Fi address is unchanged" : "the Wi-Fi address changed"; } catch (Exception e) { now = "no Wi-Fi address"; }
+        try { now = address.equals(wifiAddress()) ? "the Wi-Fi address is unchanged" : "the Wi-Fi address changed"; } catch (Exception | AssertionError e) { now = "no single Wi-Fi address (" + e.getMessage() + ")"; }
         try (java.net.Socket s = new java.net.Socket()) {
             s.connect(new java.net.InetSocketAddress(address, PORT), 3_000);
             return now + ", and a socket from the test reaches the bot";
@@ -175,13 +175,16 @@ public class NetworkRecoveryTest {
         }
     }
 
-    /** The device's IPv4 address on Wi-Fi. */
+    /** The device's IPv4 address on Wi-Fi. With two (a cold-booted emulator, scripts/android-test.sh) the first Wi-Fi
+     *  toggle can drop the one paired at, and the app then never comes back: that is no test of the app, so it fails. */
     private static String wifiAddress() throws Exception {
+        List<String> found = new ArrayList<>();
         for (NetworkInterface i : Collections.list(NetworkInterface.getNetworkInterfaces())) {
             if (!i.getName().startsWith("wlan") || !i.isUp()) continue;
-            for (InetAddress a : Collections.list(i.getInetAddresses())) if (a instanceof Inet4Address) return a.getHostAddress();
+            for (InetAddress a : Collections.list(i.getInetAddresses())) if (a instanceof Inet4Address) found.add(a.getHostAddress());
         }
-        return null;
+        if (found.size() > 1) throw new AssertionError("one Wi-Fi address to pair at, the device has " + found);
+        return found.isEmpty() ? null : found.get(0);
     }
 
     private void relaunch(String link) throws InterruptedException {

@@ -406,3 +406,50 @@ test('Pair again: once the computer takes this phone, the new link is saved and 
   expect(calls).toEqual(['saveLink'])
   expect(app.storage().origin).toBe('http://127.0.0.1:51000')
 })
+
+// iOS (CameraGate.swift): the shell's scanner asks first when the camera was never asked about, and rejects with
+// "camera-denied" when it is denied or restricted, "unsupported" when the phone has none. Each says its own reason.
+const OFF = 'Camera access is off for Boop. In Settings, open Boop (under Apps) and turn on Camera to scan the code, or paste the code from the computer instead.'
+const NONE = 'This phone has no camera to scan with. Paste the code from the computer instead.'
+
+test('camera off: says so, opens Settings, checks again on coming back, and the other ways in stay', async () => {
+  let status = 'denied'
+  const app = await open('./App.tsx', { host: { handlers: {
+    'tailPocket.scan': () => { throw new Error('camera-denied') },
+    'camera.status': () => status, 'camera.openSettings': true,
+  } } })
+  await toConnect(app)
+  await app.press('id:scan')
+  await app.waitFor(`text:${OFF}`)
+  expect(app.shows(`text:${NONE}`)).toBe(false)
+  expect(app.shows('id:paste-code')).toBe(true)
+  await app.press('id:open-settings')
+  expect(app.host.calls().map((c) => c.name)).toContain('camera.openSettings')
+  // back from Settings with it still off: the notice stays
+  await app.setLifecycle('background'); await app.setLifecycle('active')
+  expect(app.shows(`text:${OFF}`)).toBe(true)
+  // turned on there: the notice goes, and Scan is there to tap
+  status = 'authorized'
+  await app.setLifecycle('background'); await app.setLifecycle('active')
+  await app.waitUntil(() => !app.shows(`text:${OFF}`))
+  expect(app.shows('id:scan')).toBe(true)
+})
+
+test('no camera at all: the old words, no Settings', async () => {
+  const app = await open('./App.tsx', { host: { handlers: { 'tailPocket.scan': () => { throw new Error('unsupported') } } } })
+  await toConnect(app)
+  await app.press('id:scan')
+  await app.waitFor(`text:${NONE}`)
+  expect(app.shows('id:open-settings')).toBe(false)
+})
+
+test('Pair again with the camera off: says so and offers Settings, without the paste the page does not have', async () => {
+  const { app: opening } = offline(reset, { 'tailPocket.scan': () => { throw new Error('camera-denied') }, 'camera.status': 'denied', 'camera.openSettings': true, 'tailPocket.connect': tunnel(50999) })
+  const app = await opening
+  await app.waitFor('label:Settings'); await app.press('label:Settings')
+  await app.waitFor('id:repair', { timeout: 15000 }); await app.press('id:repair')
+  await app.press('id:repair-scan')
+  await app.waitFor('text:Camera access is off for Boop. In Settings, open Boop (under Apps) and turn on Camera to scan the code.')
+  expect(app.shows('id:open-settings')).toBe(true)
+  expect(app.texts().some((t) => /paste/i.test(t))).toBe(false)
+})

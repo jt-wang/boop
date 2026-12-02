@@ -31,6 +31,11 @@ test('a message gets a sample reply and an approval card can be answered, with n
   await app.press('label:Send')
   await app.waitFor('text:/demo reply/', { timeout: 5000 })
   expect(app.shows('text:Book me a table')).toBe(true)
+  // the main chat opened again from the menu follows the thread anew: what the person did stays
+  await app.press('label:Menu')
+  await app.press('text:Main chat')
+  await app.waitFor('id:composer')
+  for (const t of ['text:Book me a table', 'text:/demo reply/', 'text:/how asking works/']) expect(app.shows(t)).toBe(true)
   expect(app.requests()).toEqual([])
 })
 
