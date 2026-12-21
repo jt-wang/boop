@@ -44,7 +44,13 @@ export async function pair(origin: string, code: string, name: string): Promise<
 export class Bot {
   constructor(public s: Session) {}
   private headers(extra: Record<string, string> = {}) { return { authorization: `Bearer ${this.s.token}`, 'content-type': 'application/json', ...extra } }
-  async get<T>(path: string): Promise<T> { const r = await request('get', this.s.origin + path, { headers: this.headers() }); if (r.status === 401) throw new Error('unpaired'); return r.json() }
+  /** Throws on 401 and, as `send` does, on 5xx: the bot's `{error}` body there is not the data asked for. */
+  async get<T>(path: string): Promise<T> {
+    const r = await request('get', this.s.origin + path, { headers: this.headers() })
+    if (r.status === 401) throw new Error('unpaired')
+    if (r.status >= 500) throw new Error(`HTTP ${r.status}`)
+    return r.json()
+  }
   async send<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown, raw = false): Promise<T> {
     const r = await request('send', this.s.origin + path, { method, headers: this.headers(raw ? { 'content-type': 'text/plain' } : {}), body: body === undefined ? undefined : raw ? String(body) : JSON.stringify(body) })
     if (r.status === 401) throw new Error('unpaired')

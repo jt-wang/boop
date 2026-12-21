@@ -150,27 +150,35 @@ export async function connect(s: Session, via?: { hostedBy: string | null }) {
   // bot before session: resources keyed on session() fetch synchronously when it changes. [main]
   bot = new Bot(s); stopped = false; session.set(s); await saveSession(s)
   // the last known assistant draws the app at once (no naming screen, no blank) while /me answers
-  if (!via) { try { const c = await Storage.getItem('me'); if (c && !me()) me.set(JSON.parse(c) as Me) } catch {} }
+  // (only a copy that names an assistant: one without would throw below and in the app, and /me would never be asked)
+  if (!via) { try { const c = await Storage.getItem('me'); const m = c ? JSON.parse(c) as Me : null; if (typeof m?.assistant?.name === 'string' && !me()) me.set(m) } catch {} }
   // and the last known thread, while the bot is asked for it
   const known = me()?.mainSessionId; if (!via && known && me()?.assistant.name) await follow(known)
   // opened without a network: the request fails, and nothing else would ask again (QA 2026-10-28 #15, 85 s after the
   // network came back it still said 「未连接」); keep asking, a little slower each time, while this pairing stands
-  for (let wait = 1500; ; wait = Math.min(wait * 2, 15000)) {
-    try { putMe(await within(bot.get<Me>('/me'), CONNECT_TIMEOUT_MS)); break } catch (e) {
-      if ((e as Error).message === 'unpaired') { await disconnect(); return }
-      const mine: Bot | null = bot
-      await reopenTunnel()
-      await new Promise((r) => setTimeout(r, wait))
-      if (stopped || bot !== mine) return
-    }
-  }
+  if (!(await untilItWorks(async (b) => putMe(await within(b.get<Me>('/me'), CONNECT_TIMEOUT_MS))))) return
   // the phone tells the bot what it knows (time zone, language) so the assistant never asks for it
   bot.sendContext().catch(() => {})
   // a host pairs the phone before it knows which phone it is: the phone names itself when it first connects, as pairing
   // by code names it (and once more on a launch while it is still the host's "phone", for a phone paired before this)
   if (hostedBy() && (via || me()!.device.name === HOST_PHONE_NAME)) bot.send('PATCH', '/devices/me', { name: deviceName() }).catch(() => {})
   nativeAfterConnect(bot, (me() as { pushPublicKey?: string | null } | null)?.pushPublicKey).catch(() => {}) // [agent:ios] notifications via the native shell, when there is one
-  if (me()!.assistant.name && aiReady()) await openMain()
+  // the same for the main thread: one failed POST /sessions/main left the app with no thread and no events socket
+  if (me()!.assistant.name && aiReady()) await untilItWorks(() => openMain())
+}
+
+/** Runs `run` until it works, waiting a little longer after each failure, while this pairing stands; false when the
+ *  pairing ended or changed first. */
+async function untilItWorks(run: (b: Bot) => Promise<unknown>): Promise<boolean> {
+  for (let wait = 1500; ; wait = Math.min(wait * 2, 15000)) {
+    const mine = bot; if (!mine || stopped) return false
+    try { await run(mine); return true } catch (e) {
+      if ((e as Error).message === 'unpaired') { await disconnect(); return false }
+      await reopenTunnel()
+      await new Promise((r) => setTimeout(r, wait))
+      if (stopped || bot !== mine) return false
+    }
+  }
 }
 
 /** The sample is showing (src/try.ts): nothing goes out, nothing is kept. */
